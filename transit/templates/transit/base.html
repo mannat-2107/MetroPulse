@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full text-slate-900">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>{% block title %}MetroPulse Transit{% endblock %}</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Cpath d='M8 12h16v9a2 2 0 01-2 2H10a2 2 0 01-2-2v-9zm2-4h12a2 2 0 012 2v2H8v-2a2 2 0 012-2z' fill='white'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="stylesheet" href="/static/transit/css/app.css">
+  {% block head %}{% endblock %}
+</head>
+<body class="min-h-full flex flex-col relative isolate overflow-x-hidden">
+  <div class="blob fixed top-0 -left-20 w-96 h-96 bg-sky-200/40 rounded-full blur-3xl pointer-events-none z-0"></div>
+  <div class="blob fixed top-80 right-0 w-[440px] h-[440px] bg-indigo-200/35 rounded-full blur-3xl pointer-events-none z-0"></div>
+
+  <header class="glass-nav sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <a href="/" class="flex items-center gap-2.5 shrink-0">
+        <span class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+          {% include "transit/_icons.html" with name="bus" cls="w-5 h-5" %}
+        </span>
+        <span class="leading-tight">
+          <span class="block font-extrabold text-base tracking-tight text-slate-900">MetroPulse</span>
+          <span class="block text-[10px] font-semibold text-slate-500">Smart transit kiosk</span>
+        </span>
+      </a>
+
+      {% if user.is_authenticated %}
+      <nav aria-label="Primary" class="hidden md:flex items-center gap-1 bg-slate-100/80 p-1 rounded-xl border border-slate-200/70">
+        {% if user.is_superuser or user.profile.role == 'ADMIN' or user.profile.role == 'PASSENGER' %}
+        <a href="/passenger/kiosk/" class="px-3 py-1.5 rounded-lg text-xs font-bold {% if '/passenger/' in request.path %}bg-white text-indigo-700 shadow-sm{% else %}text-slate-600 hover:text-slate-900{% endif %}">Kiosk</a>
+        {% endif %}
+        {% if user.is_superuser or user.profile.role == 'ADMIN' or user.profile.role == 'DRIVER' %}
+        <a href="/driver/cockpit/" class="px-3 py-1.5 rounded-lg text-xs font-bold {% if '/driver/' in request.path %}bg-white text-indigo-700 shadow-sm{% else %}text-slate-600 hover:text-slate-900{% endif %}">Cockpit</a>
+        {% endif %}
+        {% if user.is_superuser or user.profile.role == 'ADMIN' %}
+        <a href="/control/simulator/" class="px-3 py-1.5 rounded-lg text-xs font-bold {% if '/control/' in request.path %}bg-white text-indigo-700 shadow-sm{% else %}text-slate-600 hover:text-slate-900{% endif %}">Control</a>
+        {% endif %}
+      </nav>
+      {% endif %}
+
+      <div class="flex items-center gap-2">
+        <span id="status-pill" data-help="status_pill" class="pill bg-slate-100 border border-slate-200 text-slate-600">
+          <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+          <span>Connecting...</span>
+        </span>
+        <a href="/guide/" class="hidden sm:inline-flex btn ghost text-xs py-1.5 px-2.5">Guide</a>
+        {% if user.is_authenticated %}
+        <a href="/control/simulator/" target="_blank" rel="noopener noreferrer" class="hidden lg:inline-flex btn ghost text-xs py-1.5 px-2.5">Launch Simulator</a>
+        <div class="hidden sm:flex items-center gap-1.5 pl-1.5 pr-2.5 py-1 rounded-full bg-white/80 border border-slate-200 text-xs">
+          <span class="w-5 h-5 rounded-full bg-indigo-600 text-white font-bold flex items-center justify-center text-[10px]">{{ user.username|slice:":1"|upper }}</span>
+          <span class="font-semibold text-slate-800">{{ user.username }}</span>
+          <span class="badge info">{{ user.profile.role|default:"ADMIN" }}</span>
+        </div>
+        <form method="POST" action="/logout/" class="inline">
+          {% csrf_token %}
+          <button type="submit" class="btn danger text-xs py-1.5 px-2.5">Sign out</button>
+        </form>
+        {% endif %}
+        <button id="mobile-nav-btn" aria-label="Toggle menu" aria-expanded="false" class="md:hidden btn ghost p-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div id="mobile-nav-drawer" class="hidden md:hidden border-t border-slate-200 bg-white/95 px-4 py-3 space-y-2">
+      {% if user.is_authenticated %}
+        {% if user.is_superuser or user.profile.role == 'ADMIN' or user.profile.role == 'PASSENGER' %}
+        <a href="/passenger/kiosk/" class="block px-3 py-2 rounded-lg text-xs font-bold {% if '/passenger/' in request.path %}bg-indigo-50 text-indigo-700{% else %}text-slate-700{% endif %}">Kiosk</a>
+        {% endif %}
+        {% if user.is_superuser or user.profile.role == 'ADMIN' or user.profile.role == 'DRIVER' %}
+        <a href="/driver/cockpit/" class="block px-3 py-2 rounded-lg text-xs font-bold {% if '/driver/' in request.path %}bg-indigo-50 text-indigo-700{% else %}text-slate-700{% endif %}">Cockpit</a>
+        {% endif %}
+        {% if user.is_superuser or user.profile.role == 'ADMIN' %}
+        <a href="/control/simulator/" class="block px-3 py-2 rounded-lg text-xs font-bold {% if '/control/' in request.path %}bg-indigo-50 text-indigo-700{% else %}text-slate-700{% endif %}">Control</a>
+        {% endif %}
+      {% endif %}
+      <a href="/guide/" class="block px-3 py-2 rounded-lg text-xs font-bold text-slate-700">Guide</a>
+    </div>
+  </header>
+
+  <main class="flex-1 overflow-auto relative z-10">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="relative z-10 border-t border-slate-200/70 bg-white/60 py-3 px-4 text-center text-xs text-slate-500">
+    Simulated data - no real vehicles · <a href="/guide/" class="text-indigo-600 font-semibold hover:underline">Read the Guide</a>
+  </footer>
+
+  <div id="toast-container" aria-live="polite" class="fixed bottom-16 right-5 z-50 flex flex-col gap-2 pointer-events-none max-w-sm"></div>
+  <div id="toast-assertive" aria-live="assertive" aria-atomic="true" class="fixed bottom-16 right-5 z-50 flex flex-col gap-2 pointer-events-none max-w-sm mt-12"></div>
+
+  <script src="/static/transit/js/core.js"></script>
+  <script src="/static/transit/js/guide.js"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,213 @@
+{% extends "transit/base.html" %}
+{% block title %}Passenger Kiosk - MetroPulse{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
+  <div id="whats-happening" class="pill bg-indigo-50 border border-indigo-200 text-indigo-900 w-full justify-between px-4 py-2 text-xs">
+    <span>Loading live transit summary...</span>
+  </div>
+  <div id="sim-idle-banner" class="hidden p-3 rounded-2xl border border-sky-200 bg-sky-50 text-sky-900 text-xs flex flex-wrap items-center justify-between gap-2">
+    <span>The simulator is not running. Open the Control page in another tab to start it.</span>
+    <a href="/control/simulator/" target="_blank" rel="noopener noreferrer" class="btn ghost text-xs py-1 px-2.5">Open Control</a>
+  </div>
+  <div id="congestion-banner" class="hidden p-3 rounded-2xl border border-amber-300 bg-amber-50 text-amber-900 text-xs flex items-center gap-2">
+    {% include "transit/_icons.html" with name="alert" cls="w-4 h-4 text-amber-600 shrink-0" %}
+    <div id="congestion-banner-text" class="space-y-0.5"></div>
+  </div>
+  <div id="kiosk-offline-banner" class="hidden p-3.5 rounded-2xl border border-slate-300 bg-slate-100 text-slate-700 text-xs font-bold flex items-center gap-2">
+    {% include "transit/_icons.html" with name="alert" cls="w-4 h-4 text-slate-500 shrink-0" %}
+    <span>This kiosk is offline</span>
+  </div>
+
+  <!-- Row 1: Greeting Strip -->
+  <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+    <h1 class="text-xl sm:text-2xl font-black tracking-tight text-slate-900">
+      Waiting at <span id="greeting-stop" class="text-indigo-600">Loading stop...</span>
+    </h1>
+    <div class="flex items-center gap-3 text-xs text-slate-500">
+      <span id="kiosk-status-tag" class="font-bold text-emerald-600">Kiosk Online</span>
+      <span id="last-updated" class="num"></span>
+    </div>
+  </div>
+
+  <!-- Responsive flex/grid ordering -->
+  <div class="flex flex-col lg:grid lg:grid-cols-12 gap-5">
+    <!-- Stop Chips (order 1) -->
+    <div class="order-1 lg:col-span-12 card p-3.5 space-y-2" data-tour="stop-chips">
+      <div class="flex items-center justify-between">
+        <span class="section-title">Select Transit Stop</span>
+      </div>
+      <div id="stop-chips" class="flex gap-2 overflow-x-auto pb-1">
+        <div class="h-9 w-28 skeleton shrink-0"></div>
+        <div class="h-9 w-32 skeleton shrink-0"></div>
+        <div class="h-9 w-28 skeleton shrink-0"></div>
+      </div>
+    </div>
+
+    <!-- 4 Hero Tiles (order 2) -->
+    <div class="order-2 lg:col-span-12 grid grid-cols-2 lg:grid-cols-4 gap-4" data-tour="hero-tiles">
+      <div class="card interactive p-5 space-y-1">
+        <div class="flex items-center justify-between text-slate-500">
+          <span class="section-title flex items-center gap-1">{% include "transit/_icons.html" with name="clock" %} Next ETA</span>
+          <button type="button" class="help-dot" data-help="eta" aria-label="Help">?</button>
+        </div>
+        <div class="flex items-baseline gap-1.5 pt-1">
+          <span id="hero-eta" class="skeleton num text-[40px] leading-none font-extrabold text-emerald-600">--</span>
+          <span class="text-xs font-bold text-slate-400">min</span>
+        </div>
+        <div id="hero-next-bus" class="skeleton text-xs text-slate-500 truncate">Next bus in</div>
+      </div>
+
+      <div class="card interactive p-5 space-y-1">
+        <div class="flex items-center justify-between text-slate-500">
+          <span class="section-title flex items-center gap-1">{% include "transit/_icons.html" with name="users" %} Crowd</span>
+          <button type="button" class="help-dot" data-help="crowd_forecast" aria-label="Help">?</button>
+        </div>
+        <div class="flex items-baseline gap-2 pt-1 flex-wrap">
+          <span id="hero-crowd" class="skeleton num text-[40px] leading-none font-extrabold text-emerald-700">--%</span>
+          <span id="hero-crowd-level" class="badge ok">--</span>
+        </div>
+        <div id="hero-crowd-sub" class="text-xs text-slate-500">Expected fullness when it arrives</div>
+      </div>
+
+      <div class="card interactive p-5 space-y-1">
+        <div class="flex items-center justify-between text-slate-500">
+          <span class="section-title flex items-center gap-1">{% include "transit/_icons.html" with name="stop" %} Waiting</span>
+        </div>
+        <div class="flex items-baseline gap-1.5 pt-1">
+          <span id="hero-waiting" class="skeleton num text-[40px] leading-none font-extrabold text-slate-900">0</span>
+          <span class="text-xs font-bold text-slate-400">pax</span>
+        </div>
+        <div class="text-xs text-slate-500">People waiting here</div>
+      </div>
+
+      <div class="card interactive p-5 space-y-1">
+        <div class="flex items-center justify-between text-slate-500">
+          <span class="section-title flex items-center gap-1">{% include "transit/_icons.html" with name="route" %} Traffic</span>
+          <button type="button" class="help-dot" data-help="traffic_factor" aria-label="Help">?</button>
+        </div>
+        <div class="flex items-baseline gap-1.5 pt-1">
+          <span id="hero-traffic" class="skeleton num text-[40px] leading-none font-extrabold text-indigo-600">1.0x</span>
+        </div>
+        <div class="text-xs text-slate-500">Road congestion</div>
+      </div>
+    </div>
+
+    <!-- Map Column (desktop left 2/3, mobile order 6) -->
+    <div class="order-6 lg:order-3 lg:col-span-8 card overflow-hidden flex flex-col" data-tour="map">
+      <div class="p-3.5 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2 bg-white/60">
+        <span class="section-title flex items-center gap-1.5">{% include "transit/_icons.html" with name="route" %} Live Fleet Map</span>
+        <div id="route-tabs" role="tablist" class="flex max-w-full items-center gap-1 overflow-x-auto"></div>
+      </div>
+      <div id="map" class="map-box w-full bg-slate-100"></div>
+    </div>
+
+    <!-- Advisor + Check-in/SOS Column (desktop right 1/3, mobile order 3/5) -->
+    <div class="order-3 lg:order-4 lg:col-span-4 space-y-4">
+      <div id="advisor-card" class="card p-4 border-l-4 border-l-emerald-500" data-tour="advisor">
+        <div class="h-14 skeleton"></div>
+      </div>
+
+      <div class="card p-4 space-y-3" data-tour="checkin">
+        <div id="checkin-active-card" class="hidden p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 space-y-1">
+          <div id="checkin-active-text" class="text-xs font-bold">You are checked in.</div>
+          <button id="checkin-cancel-link" type="button" class="text-xs font-bold text-rose-600 hover:underline">Cancel waiting</button>
+        </div>
+        <button id="checkin-btn" class="btn primary w-full py-3 text-sm">
+          {% include "transit/_icons.html" with name="check" %}
+          <span id="checkin-btn-text">I'm Waiting Here</span>
+        </button>
+        <p id="checkin-note" class="text-xs text-slate-500 text-center">Notify incoming buses and get steered to the best ride</p>
+        <button id="sos-open-btn" data-tour="sos" class="btn danger w-full py-2.5 text-xs">
+          {% include "transit/_icons.html" with name="alert" %}
+          <span>Emergency SOS</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Arrivals Full Width (desktop order 5, mobile order 4) -->
+    <div class="order-4 lg:order-5 lg:col-span-12 card p-4 sm:p-5 space-y-3" data-tour="arrivals">
+      <div class="flex items-center justify-between">
+        <h2 class="section-title flex items-center gap-1.5">{% include "transit/_icons.html" with name="bus" %} Upcoming Arrivals <button type="button" class="help-dot" data-help="effective_pct" aria-label="Help">?</button></h2>
+      </div>
+      <div id="arrivals-list" class="space-y-2.5">
+        <div class="h-16 skeleton"></div>
+        <div class="h-16 skeleton"></div>
+      </div>
+    </div>
+
+    <!-- Bottom 2 Columns: Outlook + Plan a trip -->
+    <div class="order-7 lg:order-6 lg:col-span-6 card p-4 sm:p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="section-title">6-Hour Crowd Outlook</h2>
+        <span class="text-[11px] num text-slate-400">Historical telemetry</span>
+      </div>
+      <div id="outlook-chart" class="grid grid-cols-6 gap-2 items-end h-28 pt-4">
+        <div class="h-16 skeleton"></div><div class="h-20 skeleton"></div>
+        <div class="h-14 skeleton"></div><div class="h-24 skeleton"></div>
+        <div class="h-16 skeleton"></div><div class="h-12 skeleton"></div>
+      </div>
+    </div>
+
+    <div class="order-8 lg:order-7 lg:col-span-6 card p-4 sm:p-5 space-y-3">
+      <h2 class="section-title">Plan a trip</h2>
+      <div class="flex items-center gap-2">
+        <label for="trip-to-select" class="text-xs font-semibold text-slate-600">To:</label>
+        <select id="trip-to-select" class="flex-1 px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-xl text-slate-800"></select>
+        <button id="plan-trip-btn" class="btn primary text-xs py-1.5 px-3.5">Plan</button>
+      </div>
+      <div id="trip-result" class="text-xs text-slate-500">Select a destination stop to compute fastest route.</div>
+    </div>
+  </div>
+</div>
+
+<!-- SOS Modal -->
+<div id="sos-modal" role="dialog" aria-modal="true" aria-labelledby="sos-title" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="card bg-white max-w-md w-full p-6 border-rose-200 space-y-4">
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-2 text-rose-600">
+        {% include "transit/_icons.html" with name="alert" cls="w-6 h-6" %}
+        <h3 id="sos-title" class="font-extrabold text-lg text-slate-900">Emergency SOS Alert</h3>
+      </div>
+      <button id="sos-close-btn" aria-label="Close emergency SOS modal" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">✕</button>
+    </div>
+    <p class="text-xs text-slate-600">Dispatch transit crew or medical help to your stop immediately.</p>
+    <div role="radiogroup" aria-label="Alert Category" class="grid grid-cols-3 gap-2">
+      <button type="button" class="sos-type-btn p-3 border-2 border-rose-500 bg-rose-50 rounded-xl text-xs font-bold text-rose-700 flex flex-col items-center gap-1.5" data-type="Medical">
+        {% include "transit/_icons.html" with name="alert" cls="w-6 h-6" %}<span>Medical</span>
+      </button>
+      <button type="button" class="sos-type-btn p-3 border-2 border-slate-200 rounded-xl text-xs font-bold text-slate-700 flex flex-col items-center gap-1.5" data-type="Security">
+        {% include "transit/_icons.html" with name="signal" cls="w-6 h-6" %}<span>Security</span>
+      </button>
+      <button type="button" class="sos-type-btn p-3 border-2 border-slate-200 rounded-xl text-xs font-bold text-slate-700 flex flex-col items-center gap-1.5" data-type="Stranded">
+        {% include "transit/_icons.html" with name="stop" cls="w-6 h-6" %}<span>Stranded</span>
+      </button>
+    </div>
+    <div class="pt-2 flex justify-end gap-2">
+      <button id="sos-cancel-btn" class="btn ghost text-xs py-2 px-4">Cancel</button>
+      <button id="sos-submit-btn" class="btn bg-rose-600 hover:bg-rose-700 text-white text-xs py-2 px-4">Confirm SOS</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+window.GUIDE_PAGE = 'kiosk';
+window.GUIDE_STEPS = [
+  { selector: '[data-tour="stop-chips"]', title: 'Select your stop', text: 'Pick the stop where you are. The dot shows if its kiosk is online.' },
+  { selector: '[data-tour="hero-tiles"]', title: 'Live summary', text: 'Your next bus, how full it will be when it arrives, and how busy the road is.' },
+  { selector: '[data-tour="map"]', title: 'Live fleet map', text: 'Live buses move here. Numbers on a bus are how full it is.' },
+  { selector: '[data-tour="arrivals"]', title: 'Upcoming arrivals', text: 'Every bus heading to this stop, soonest first. Green bar means seats, red means crowded.' },
+  { selector: '[data-tour="advisor"]', title: 'Smart advisor', text: 'MetroPulse suggests a less crowded bus when yours will be full.' },
+  { selector: '[data-tour="checkin"]', title: 'Check in here', text: 'Tap to tell the driver someone is waiting. We also steer you to the best bus.' },
+  { selector: '[data-tour="sos"]', title: 'Emergency SOS', text: 'In danger or stuck? One tap alerts the control room and shows the nearest bus.' }
+];
+</script>
+<script src="/static/transit/js/passenger.js"></script>
+{% endblock %}

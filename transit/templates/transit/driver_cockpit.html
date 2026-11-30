@@ -1,0 +1,222 @@
+{% extends "transit/base.html" %}
+
+{% block title %}Driver Cockpit - MetroPulse Fleet{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
+  {% if not bus %}
+  <!-- Empty state -->
+  <div class="card p-12 text-center space-y-4">
+    <div class="w-16 h-16 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center mx-auto shadow-inner">
+      {% include "transit/_icons.html" with name="bus" cls="w-8 h-8" %}
+    </div>
+    <h2 class="text-xl font-black text-slate-900 tracking-tight">No Vehicle Assigned</h2>
+    <p class="text-sm text-slate-500 max-w-sm mx-auto leading-relaxed">
+      Your driver account is not linked to an active route vehicle. Check in with dispatch to get started.
+    </p>
+    <a href="/guide/" class="inline-block mt-2 text-xs font-bold text-indigo-600 hover:underline">Open Driver Guide →</a>
+  </div>
+  {% else %}
+
+  <!-- Incident banner (hidden when no incident) -->
+  <div id="driver-incident-banner" class="hidden rounded-2xl border border-rose-300 bg-rose-50/90 p-4 flex items-start gap-3 backdrop-blur-sm shadow-sm" role="alert" aria-live="assertive">
+    <span class="mt-0.5 text-rose-600 shrink-0">{% include "transit/_icons.html" with name="alert" cls="w-5 h-5" %}</span>
+    <div class="flex-1 min-w-0">
+      <div class="text-[11px] font-bold uppercase tracking-wider text-rose-500">Active Incident on this Vehicle</div>
+      <div id="driver-incident-text" class="text-sm font-bold text-rose-900 truncate">—</div>
+    </div>
+    <span class="badge bad shrink-0" id="driver-incident-sev">P1</span>
+  </div>
+
+  <!-- What's happening ribbon -->
+  <div id="driver-ribbon" class="hidden card px-5 py-3 flex items-center gap-2 text-sm text-slate-700 border-l-4 border-indigo-400">
+    {% include "transit/_icons.html" with name="route" cls="w-4 h-4 text-indigo-500 shrink-0" %}
+    <span id="driver-ribbon-text" class="leading-snug">Loading…</span>
+  </div>
+
+  <!-- Main cockpit area -->
+  <div id="bus-cockpit" data-bus-id="{{ bus.id }}">
+
+    <!-- Top telemetry banner -->
+    <div class="card p-6 space-y-4" data-tour="driver-banner">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200/60 pb-4">
+        <div class="flex items-center gap-3.5">
+          <span id="route-badge"
+            class="px-3 py-1.5 rounded-xl text-sm font-black text-white shadow-sm bg-indigo-600"
+            data-color="{{ bus.route.color_hex }}">
+            {{ bus.route.route_number }}
+          </span>
+          <div>
+            <h1 class="text-2xl font-black text-slate-900 flex items-center gap-2.5">
+              <span id="bus-vehicle-id">{{ bus.vehicle_id }}</span>
+              <span id="bus-status-pill" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                {{ bus.status }}
+              </span>
+            </h1>
+            <p id="route-name" class="text-xs text-slate-500 font-medium">
+              {{ bus.route.name }}
+              <span id="last-updated" class="ml-2 font-mono text-slate-400"></span>
+            </p>
+          </div>
+        </div>
+
+        <!-- Stat boxes -->
+        <div class="flex items-center gap-6 text-sm">
+          <div class="text-center">
+            <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Speed</div>
+            <div class="text-2xl font-extrabold text-indigo-700 num">
+              <span id="banner-speed" class="skeleton">{{ bus.speed_kmh }}</span>
+              <span class="text-xs font-normal text-slate-500">km/h</span>
+            </div>
+          </div>
+          <div class="text-center">
+            <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Next Stop ETA</div>
+            <div class="text-2xl font-extrabold text-emerald-600 num">
+              <span id="banner-eta" class="skeleton">--</span>
+              <span class="text-xs font-normal text-slate-500">min</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Segment progress bar -->
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between text-xs font-semibold text-slate-600">
+          <span>Approaching: <strong id="banner-next-stop" class="text-slate-900">Stop #{{ bus.current_stop_order }}</strong></span>
+          <span id="banner-progress" class="skeleton num text-slate-500">{{ bus.segment_progress }}% segment progress</span>
+        </div>
+        <div class="w-full bg-slate-200/70 h-3 rounded-full overflow-hidden">
+          <div id="banner-progress-bar"
+            class="h-full bg-gradient-to-r from-indigo-500 to-indigo-600 transition-all duration-500 rounded-full"
+            data-progress="{{ bus.segment_progress }}">
+          </div>
+        </div>
+      </div>
+    </div><!-- /telemetry banner -->
+
+    <!-- Platform alert card -->
+    <div id="platform-alert-box"
+      class="card mt-5 p-4 flex items-center justify-between bg-sky-50 border-sky-200 transition-all duration-300"
+      data-tour="driver-platform">
+      <div class="flex items-center gap-3">
+        <div id="platform-icon" class="p-2 rounded-xl bg-sky-100 text-sky-700">
+          {% include "transit/_icons.html" with name="users" cls="w-5 h-5" %}
+        </div>
+        <div>
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Upcoming Platform Demand</div>
+          <div id="platform-alert-text" class="text-sm font-bold text-slate-900">Platform Clear: 0 riders waiting</div>
+        </div>
+      </div>
+      <div id="platform-count" class="text-3xl font-black text-sky-700 num">0</div>
+    </div>
+
+    <!-- Main grid: gauge + controls | stops -->
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-5 mt-5">
+
+      <!-- Left: gauge + buttons -->
+      <div class="md:col-span-7 card p-6 space-y-6" data-tour="driver-gauge">
+        <!-- SVG ring gauge (220px) -->
+        <div class="flex flex-col items-center justify-center">
+          <div class="relative w-[220px] h-[220px] flex items-center justify-center">
+            <svg class="w-full h-full -rotate-90" viewBox="0 0 120 120" aria-hidden="true">
+              <circle cx="60" cy="60" r="50" stroke="#E2E8F0" stroke-width="13" fill="none"/>
+              <circle id="gauge-circle" cx="60" cy="60" r="50"
+                stroke="#10B981" stroke-width="13" stroke-linecap="round" fill="none"
+                stroke-dasharray="314.16" stroke-dashoffset="150"
+                class="transition-all duration-500"/>
+            </svg>
+            <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+              <span id="gauge-pax" class="skeleton text-5xl font-extrabold text-slate-900 num">{{ bus.current_passengers }}</span>
+              <span class="text-xs font-bold text-slate-400 num">/ {{ bus.capacity }} SEATS</span>
+              <span id="gauge-occ" class="text-xs font-bold text-emerald-600 mt-0.5 num">0% LOAD</span>
+              <span id="gauge-level" class="text-[11px] font-semibold text-slate-500 mt-1">Empty</span>
+            </div>
+          </div>
+          <div id="gauge-free-note" class="text-xs font-semibold text-slate-500 mt-1 num">
+            {{ bus.capacity }} free seats available
+          </div>
+        </div>
+
+        <!-- Door clicker buttons -->
+        <div class="space-y-3" data-tour="driver-doors">
+          <div class="section-title">Boarding &amp; Alighting Clickers</div>
+          <div class="grid grid-cols-2 gap-3">
+            <button onclick="sendPassengerDelta('board', 1)"
+              class="btn primary min-h-[52px] flex items-center justify-center gap-2 rounded-xl"
+              aria-label="Board 1 passenger">
+              <span class="text-lg num">+1</span><span>Boarded</span>
+            </button>
+            <button onclick="sendPassengerDelta('alight', 1)"
+              class="min-h-[52px] py-3 px-4 bg-slate-700 hover:bg-slate-800 text-white font-bold rounded-xl shadow-md active:scale-[.97] transition flex items-center justify-center gap-2"
+              aria-label="Alight 1 passenger">
+              <span class="text-lg num">-1</span><span>Alighted</span>
+            </button>
+            <button onclick="sendPassengerDelta('board', 5)"
+              class="min-h-[52px] py-3 px-4 bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-bold rounded-xl border border-emerald-300 shadow-sm active:scale-[.97] transition flex items-center justify-center gap-2"
+              aria-label="Board 5 passengers">
+              <span class="num">+5</span><span>Boarded</span>
+            </button>
+            <button onclick="sendPassengerDelta('alight', 5)"
+              class="min-h-[52px] py-3 px-4 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl border border-slate-300 shadow-sm active:scale-[.97] transition flex items-center justify-center gap-2"
+              aria-label="Alight 5 passengers">
+              <span class="num">-5</span><span>Alighted</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Status segmented control -->
+        <div class="space-y-3" data-tour="driver-status">
+          <div class="section-title">Driver Status Override</div>
+          <div id="driver-status-buttons" class="grid grid-cols-3 gap-2">
+            <button onclick="setDriverStatus('ON_TIME')"
+              class="min-h-[44px] py-2 px-2 text-xs font-bold rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 shadow-sm active:scale-[.97] transition flex flex-col items-center gap-0.5">
+              <span>✓</span><span>On Time</span>
+            </button>
+            <button onclick="setDriverStatus('DELAYED')"
+              class="min-h-[44px] py-2 px-2 text-xs font-bold rounded-xl border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 shadow-sm active:scale-[.97] transition flex flex-col items-center gap-0.5">
+              <span>⚠</span><span>Traffic Delay</span>
+            </button>
+            <button onclick="setDriverStatus('BREAKDOWN')"
+              class="min-h-[44px] py-2 px-2 text-xs font-bold rounded-xl border border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100 shadow-sm active:scale-[.97] transition flex flex-col items-center gap-0.5">
+              <span>✕</span><span>Breakdown</span>
+            </button>
+          </div>
+        </div>
+      </div><!-- /gauge col -->
+
+      <!-- Right: upcoming stops timeline -->
+      <div class="md:col-span-5 card p-6 space-y-4" data-tour="driver-stops">
+        <h2 class="section-title flex items-center justify-between">
+          <span class="flex items-center gap-1.5">
+            {% include "transit/_icons.html" with name="stop" cls="w-4 h-4" %}
+            Route Stops &amp; Waiting
+          </span>
+          <span class="text-[11px] font-normal text-slate-400 normal-case">Live ETA</span>
+        </h2>
+        <div id="driver-stops-list" class="space-y-2.5 max-h-[520px] overflow-y-auto pr-1">
+          <div class="h-14 skeleton rounded-xl"></div>
+          <div class="h-14 skeleton rounded-xl"></div>
+          <div class="h-14 skeleton rounded-xl"></div>
+        </div>
+      </div>
+
+    </div><!-- /main grid -->
+  </div><!-- /bus-cockpit -->
+  {% endif %}
+</div>
+
+<script>
+  const GUIDE_PAGE = 'driver';
+  const GUIDE_STEPS = [
+    { target: '[data-tour="driver-banner"]',  title: 'Vehicle telemetry', text: 'Route badge, speed, next stop ETA and segment progress bar update every 3 s.' },
+    { target: '[data-tour="driver-platform"]', title: 'Platform demand', text: 'Shows how many passengers are waiting at the upcoming stop. Turns amber on surge.' },
+    { target: '[data-tour="driver-gauge"]',    title: 'Passenger ring gauge', text: 'Green → amber → red as occupancy rises. Centre shows current / capacity.' },
+    { target: '[data-tour="driver-doors"]',    title: 'Door clickers', text: 'Tap +1 / -1 as passengers board or alight. Use +5 / -5 at busy stops.' },
+    { target: '[data-tour="driver-stops"]',    title: 'Upcoming stops', text: 'Vertical timeline of all remaining stops with live ETA and waiting count.' },
+  ];
+</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/transit/js/driver.js"></script>
+{% endblock %}

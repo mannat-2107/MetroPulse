@@ -1,0 +1,272 @@
+{% extends "transit/base.html" %}
+
+{% block title %}Sign In - MetroPulse{% endblock %}
+
+{% block content %}
+<style>
+  @keyframes busSlide {
+    0%   { transform: translateX(0px); }
+    50%  { transform: translateX(220px); }
+    100% { transform: translateX(0px); }
+  }
+  .bus-route-dot {
+    animation: busSlide 5s ease-in-out infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bus-route-dot { animation: none; transform: translateX(110px); }
+  }
+</style>
+
+<div class="min-h-[calc(100vh-5rem)] flex items-center justify-center p-4 sm:p-6 lg:p-8">
+  <div class="card max-w-5xl w-full overflow-hidden flex flex-col lg:flex-row">
+
+    <!-- Mobile compact brand header -->
+    <div class="lg:hidden px-6 py-4 bg-gradient-to-r from-indigo-600 to-sky-500 text-white flex items-center justify-between">
+      <div>
+        <div class="text-lg font-black tracking-tight">MetroPulse</div>
+        <div class="text-xs text-indigo-100">Know your bus before it arrives</div>
+      </div>
+      <a href="/guide/" class="text-xs font-bold underline text-white/95">How does this work?</a>
+    </div>
+
+    <!-- Left Panel (desktop) -->
+    <div class="hidden lg:flex lg:w-1/2 p-10 bg-gradient-to-br from-indigo-600 via-indigo-700 to-sky-600 text-white flex-col justify-between relative overflow-hidden">
+      <div class="space-y-6 relative z-10">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold tracking-wider uppercase bg-white/15 backdrop-blur-md border border-white/25">
+          Smart Transit Digital Twin
+        </div>
+
+        <h1 class="text-4xl font-black tracking-tight leading-tight">
+          Know your bus before it arrives
+        </h1>
+
+        <!-- Inline SVG animated route line with moving bus dot -->
+        <div class="py-2" aria-hidden="true">
+          <svg viewBox="0 0 260 36" class="w-full max-w-[280px] h-9 overflow-visible">
+            <line x1="16" y1="18" x2="244" y2="18" stroke="rgba(255,255,255,0.35)" stroke-width="4" stroke-linecap="round" />
+            <circle cx="16" cy="18" r="5" fill="#ffffff" />
+            <circle cx="130" cy="18" r="5" fill="rgba(255,255,255,0.8)" />
+            <circle cx="244" cy="18" r="5" fill="#ffffff" />
+            <g class="bus-route-dot">
+              <circle cx="16" cy="18" r="9" fill="#34d399" stroke="#ffffff" stroke-width="2.5" />
+            </g>
+          </svg>
+        </div>
+
+        <!-- Three feature bullets -->
+        <ul class="space-y-3.5 text-sm text-indigo-50">
+          <li class="flex items-start gap-3">
+            <span class="p-1.5 rounded-lg bg-white/15 shrink-0">{% include "transit/_icons.html" with name="clock" cls="w-4 h-4" %}</span>
+            <div><strong class="text-white">Live arrivals</strong> — Real-time ETAs updated every 3 seconds.</div>
+          </li>
+          <li class="flex items-start gap-3">
+            <span class="p-1.5 rounded-lg bg-white/15 shrink-0">{% include "transit/_icons.html" with name="users" cls="w-4 h-4" %}</span>
+            <div><strong class="text-white">Crowd forecast</strong> — See how full the bus will be when it reaches you.</div>
+          </li>
+          <li class="flex items-start gap-3">
+            <span class="p-1.5 rounded-lg bg-white/15 shrink-0">{% include "transit/_icons.html" with name="chip" cls="w-4 h-4" %}</span>
+            <div><strong class="text-white">Smart advisor</strong> — Steers riders away from crowded buses automatically.</div>
+          </li>
+        </ul>
+      </div>
+
+      <div class="pt-6 border-t border-white/20 flex items-center justify-between text-xs text-indigo-100 relative z-10">
+        <span>All vehicles are simulated</span>
+        <a href="/guide/" class="font-bold text-white underline hover:text-indigo-100">How does this work? →</a>
+      </div>
+    </div>
+
+    <!-- Right Panel: Forms + Demo Cards -->
+    <div class="lg:w-1/2 p-6 sm:p-10 bg-white/65 backdrop-blur-xl flex flex-col justify-center">
+      <div class="max-w-md w-full mx-auto space-y-5">
+
+        <!-- Login / Register Tabs -->
+        <div class="flex rounded-xl bg-slate-100 p-1 border border-slate-200" role="tablist">
+          <button type="button" id="auth-tab-login" role="tab" aria-selected="true"
+            class="flex-1 py-2 text-xs font-bold rounded-lg bg-white text-indigo-700 shadow-sm transition">
+            Sign In
+          </button>
+          <button type="button" id="auth-tab-register" role="tab" aria-selected="false"
+            class="flex-1 py-2 text-xs font-bold rounded-lg text-slate-600 hover:text-slate-900 transition">
+            Register
+          </button>
+        </div>
+
+        {% if error %}
+        <div class="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold rounded-xl" role="alert">
+          {{ error }}
+        </div>
+        {% endif %}
+
+        {% if reg_form.errors %}
+        <div class="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl space-y-1" role="alert">
+          {% for field in reg_form %}
+            {% for err in field.errors %}
+              <p><strong>{{ field.label }}:</strong> {{ err }}</p>
+            {% endfor %}
+          {% endfor %}
+        </div>
+        {% endif %}
+
+        <!-- LOGIN FORM -->
+        <form id="login-form" method="POST" class="space-y-4 {% if reg_form.errors %}hidden{% endif %}">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="login">
+          <div>
+            <label for="login-username" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Username</label>
+            <input id="login-username" type="text" name="username" required autocomplete="username"
+              class="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          </div>
+          <div>
+            <label for="login-password" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Password</label>
+            <div class="relative">
+              <input id="login-password" type="password" name="password" required autocomplete="current-password"
+                class="w-full px-3.5 py-2.5 pr-16 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <button type="button" onclick="togglePw('login-password', this)"
+                class="absolute right-2 top-1/2 -translate-y-1/2 px-2 py-1 text-[11px] font-bold text-slate-600 hover:text-indigo-700">
+                Show
+              </button>
+            </div>
+          </div>
+          <button type="submit" class="btn primary w-full py-2.5 text-sm">
+            Sign In
+          </button>
+        </form>
+
+        <!-- REGISTER FORM -->
+        <form id="register-form" method="POST" class="space-y-3.5 {% if not reg_form.errors %}hidden{% endif %}">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="register">
+          <div>
+            <label for="reg-username" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Username</label>
+            <input id="reg-username" type="text" name="username" required value="{{ reg_form.username.value|default:'' }}"
+              class="w-full px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          </div>
+          <div>
+            <label for="reg-first-name" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">First name (optional)</label>
+            <input id="reg-first-name" type="text" name="first_name" value="{{ reg_form.first_name.value|default:'' }}"
+              class="w-full px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          </div>
+          <div>
+            <label for="reg-password" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Password</label>
+            <div class="relative">
+              <input id="reg-password" type="password" name="password" required
+                class="w-full px-3.5 py-2 pr-16 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <button type="button" onclick="togglePw('reg-password', this)"
+                class="absolute right-2 top-1/2 -translate-y-1/2 px-2 py-1 text-[11px] font-bold text-slate-600 hover:text-indigo-700">
+                Show
+              </button>
+            </div>
+          </div>
+          <div>
+            <div class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Role</div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <label class="p-3 rounded-xl border border-slate-200 bg-white cursor-pointer hover:border-indigo-300 flex items-start gap-2 has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50/50">
+                <input type="radio" name="role" value="PASSENGER" checked class="mt-0.5 accent-indigo-600">
+                <div>
+                  <div class="text-xs font-bold text-slate-900">Passenger</div>
+                  <div class="text-[11px] text-slate-500">Stop kiosk &amp; trips</div>
+                </div>
+              </label>
+              <label class="p-3 rounded-xl border border-slate-200 bg-white cursor-pointer hover:border-indigo-300 flex items-start gap-2 has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50/50">
+                <input type="radio" name="role" value="DRIVER" class="mt-0.5 accent-indigo-600">
+                <div>
+                  <div class="text-xs font-bold text-slate-900">Driver</div>
+                  <div class="text-[11px] text-slate-500">Cab telemetry</div>
+                </div>
+              </label>
+            </div>
+          </div>
+          <button type="submit" class="btn primary w-full py-2.5 text-sm">
+            Create Account
+          </button>
+        </form>
+
+        {% if demo_mode %}
+        <div class="pt-4 border-t border-slate-200/80 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Instant Demo Accounts</p>
+            <a href="/guide/" class="text-[11px] font-bold text-indigo-600 hover:underline">How does this work?</a>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <form method="POST" action="/demo-login/" class="tile p-2.5 flex flex-col justify-between gap-2">
+              {% csrf_token %}
+              <input type="hidden" name="username" value="passenger_demo">
+              <div>
+                <div class="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                  {% include "transit/_icons.html" with name="stop" cls="w-3.5 h-3.5 text-emerald-600" %}
+                  <span>Passenger</span>
+                </div>
+                <p class="text-[11px] text-slate-500 mt-0.5 leading-snug">Live ETAs, crowd advisor &amp; check-in.</p>
+              </div>
+              <button type="submit" class="btn ghost w-full py-1.5 text-[11px]">Try as Passenger</button>
+            </form>
+
+            <form method="POST" action="/demo-login/" class="tile p-2.5 flex flex-col justify-between gap-2">
+              {% csrf_token %}
+              <input type="hidden" name="username" value="driver_demo">
+              <div>
+                <div class="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                  {% include "transit/_icons.html" with name="bus" cls="w-3.5 h-3.5 text-indigo-600" %}
+                  <span>Driver</span>
+                </div>
+                <p class="text-[11px] text-slate-500 mt-0.5 leading-snug">Load gauge, door clickers &amp; alerts.</p>
+              </div>
+              <button type="submit" class="btn ghost w-full py-1.5 text-[11px]">Try as Driver</button>
+            </form>
+
+            <form method="POST" action="/demo-login/" class="tile p-2.5 flex flex-col justify-between gap-2">
+              {% csrf_token %}
+              <input type="hidden" name="username" value="admin_demo">
+              <div>
+                <div class="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                  {% include "transit/_icons.html" with name="chip" cls="w-3.5 h-3.5 text-amber-600" %}
+                  <span>Control</span>
+                </div>
+                <p class="text-[11px] text-slate-500 mt-0.5 leading-snug">Simulator, MetroPulse AI &amp; SOS.</p>
+              </div>
+              <button type="submit" class="btn ghost w-full py-1.5 text-[11px]">Try as Admin</button>
+            </form>
+          </div>
+        </div>
+        {% else %}
+        <div class="pt-3 border-t border-slate-200/80 text-center">
+          <a href="/guide/" class="text-xs font-bold text-indigo-600 hover:underline">How does this work? →</a>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  function togglePw(id, btn) {
+    const inp = document.getElementById(id);
+    if (!inp) return;
+    const isPw = inp.type === 'password';
+    inp.type = isPw ? 'text' : 'password';
+    btn.textContent = isPw ? 'Hide' : 'Show';
+  }
+  document.addEventListener('DOMContentLoaded', () => {
+    const tLogin = document.getElementById('auth-tab-login');
+    const tReg = document.getElementById('auth-tab-register');
+    const fLogin = document.getElementById('login-form');
+    const fReg = document.getElementById('register-form');
+    const setTab = (isReg) => {
+      fLogin.classList.toggle('hidden', isReg);
+      fReg.classList.toggle('hidden', !isReg);
+      tLogin.setAttribute('aria-selected', String(!isReg));
+      tReg.setAttribute('aria-selected', String(isReg));
+      tLogin.className = !isReg
+        ? 'flex-1 py-2 text-xs font-bold rounded-lg bg-white text-indigo-700 shadow-sm transition'
+        : 'flex-1 py-2 text-xs font-bold rounded-lg text-slate-600 hover:text-slate-900 transition';
+      tReg.className = isReg
+        ? 'flex-1 py-2 text-xs font-bold rounded-lg bg-white text-indigo-700 shadow-sm transition'
+        : 'flex-1 py-2 text-xs font-bold rounded-lg text-slate-600 hover:text-slate-900 transition';
+    };
+    tLogin?.addEventListener('click', () => setTab(false));
+    tReg?.addEventListener('click', () => setTab(true));
+    {% if reg_form.errors %}setTab(true);{% endif %}
+  });
+</script>
+{% endblock %}

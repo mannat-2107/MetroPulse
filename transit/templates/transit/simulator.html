@@ -1,0 +1,331 @@
+{% extends "transit/base.html" %}
+
+{% block title %}Fleet Simulator - MetroPulse Control{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
+
+  <!-- What's happening ribbon -->
+  <div id="control-ribbon" class="hidden card px-5 py-3 flex items-center gap-2 text-sm text-slate-700 border-l-4 border-indigo-400">
+    {% include "transit/_icons.html" with name="chip" cls="w-4 h-4 text-indigo-500 shrink-0" %}
+    <span id="control-ribbon-text" class="leading-snug">Loading control room state…</span>
+  </div>
+
+  <!-- Simulator paused info banner -->
+  <div id="control-idle-banner" class="hidden rounded-2xl border border-amber-200 bg-amber-50/90 px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-sm text-amber-900">
+    <div class="flex items-center gap-2">
+      {% include "transit/_icons.html" with name="clock" cls="w-4 h-4 text-amber-600 shrink-0" %}
+      <span>Simulation is paused. Click <strong>Resume Simulation</strong> or fast-forward ticks to advance buses.</span>
+    </div>
+  </div>
+
+  <!-- Header & Controls -->
+  <div class="card flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-6" data-tour="control-controls">
+    <div class="space-y-1.5">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold tracking-wide uppercase bg-indigo-50/80 text-indigo-700 border border-indigo-200">
+        <span class="w-2 h-2 rounded-full bg-indigo-600 animate-ping"></span>
+        VIRTUAL HARDWARE SIMULATOR · LIVE TELEMETRY
+      </div>
+      <h1 class="text-2xl font-black tracking-tight text-slate-900">Control Room &amp; Simulator</h1>
+      <p id="ai-mode-desc" class="text-xs text-slate-600">ADVISE: AI proposes actions for human approval.</p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2.5">
+      <button id="auto-traffic-switch" role="switch" aria-checked="true" data-help="auto_traffic"
+        class="px-3.5 py-2 text-xs font-bold rounded-xl border border-slate-200 bg-white text-slate-700 shadow-sm flex items-center gap-2 min-h-[40px]">
+        <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+        <span>Auto traffic</span>
+      </button>
+
+      <div class="inline-flex rounded-xl border border-slate-200 bg-white p-0.5 shadow-sm" role="group" aria-label="AI Mode" data-help="ai_mode">
+        <button data-mode="OFF" class="ai-mode-btn px-3 py-1.5 text-xs font-bold rounded-lg text-slate-600">OFF</button>
+        <button data-mode="ADVISE" class="ai-mode-btn px-3 py-1.5 text-xs font-bold rounded-lg bg-indigo-600 text-white">ADVISE</button>
+        <button data-mode="AUTO" class="ai-mode-btn px-3 py-1.5 text-xs font-bold rounded-lg text-slate-600">AUTO</button>
+      </div>
+
+      <button id="toggle-sim-btn" class="px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-md active:scale-[.97] transition min-h-[40px]">
+        Pause Simulation
+      </button>
+      <button id="ff-50-btn" class="btn ghost text-xs min-h-[40px]">
+        Fast-Forward 50 Ticks
+      </button>
+      {% if user.is_superuser or user.profile.role == 'ADMIN' %}
+      <button id="reset-demo-btn" class="btn danger text-xs min-h-[40px]">
+        Reset Demo
+      </button>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Sticky 5-Tab Sub-header -->
+  <div class="sticky top-[68px] z-20 glass-card px-3 py-2 rounded-2xl" data-tour="control-tabs">
+    <div id="control-tablist" class="flex items-center gap-1.5 overflow-x-auto" role="tablist" aria-label="Control room sections">
+      <button id="tab-btn-overview" data-tab="overview" role="tab" aria-selected="true" aria-controls="tab-overview"
+        class="ctrl-tab-btn px-4 py-2 text-xs font-bold rounded-xl bg-indigo-600 text-white whitespace-nowrap transition flex items-center gap-2">
+        <span>Overview</span>
+      </button>
+      <button id="tab-btn-fleet" data-tab="fleet" role="tab" aria-selected="false" aria-controls="tab-fleet"
+        class="ctrl-tab-btn px-4 py-2 text-xs font-bold rounded-xl text-slate-600 hover:bg-slate-100 whitespace-nowrap transition flex items-center gap-2">
+        <span>Fleet</span>
+      </button>
+      <button id="tab-btn-ai" data-tab="ai" role="tab" aria-selected="false" aria-controls="tab-ai"
+        class="ctrl-tab-btn px-4 py-2 text-xs font-bold rounded-xl text-slate-600 hover:bg-slate-100 whitespace-nowrap transition flex items-center gap-2">
+        <span>AI</span>
+        <span id="badge-ai-proposed" class="hidden px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-rose-600 text-white num">0</span>
+      </button>
+      <button id="tab-btn-safety" data-tab="safety" role="tab" aria-selected="false" aria-controls="tab-safety"
+        class="ctrl-tab-btn px-4 py-2 text-xs font-bold rounded-xl text-slate-600 hover:bg-slate-100 whitespace-nowrap transition flex items-center gap-2">
+        <span>Safety</span>
+        <span id="badge-safety-sos" class="hidden px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-rose-600 text-white num">0</span>
+      </button>
+      <button id="tab-btn-devices" data-tab="devices" role="tab" aria-selected="false" aria-controls="tab-devices"
+        class="ctrl-tab-btn px-4 py-2 text-xs font-bold rounded-xl text-slate-600 hover:bg-slate-100 whitespace-nowrap transition flex items-center gap-2">
+        <span>Devices &amp; KPIs</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- TAB 1: OVERVIEW -->
+  <section id="tab-overview" role="tabpanel" aria-labelledby="tab-btn-overview" class="tab-panel space-y-5">
+    <div id="stats-grid" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3" data-tour="control-stats">
+      {% for _ in "1234567" %}<div class="h-24 skeleton rounded-2xl"></div>{% endfor %}
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <!-- Latest 5 AI Decisions -->
+      <div class="card p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="section-title flex items-center gap-1.5" data-help="decision_status">
+            {% include "transit/_icons.html" with name="chip" cls="w-4 h-4 text-indigo-600" %}
+            <span>Latest AI Decisions</span>
+          </h2>
+          <button type="button" onclick="switchControlTab('ai')" class="text-xs font-bold text-indigo-600 hover:underline">View full log →</button>
+        </div>
+        <div id="latest-decisions-list" class="space-y-2">
+          <div class="h-12 skeleton rounded-xl"></div>
+          <div class="h-12 skeleton rounded-xl"></div>
+        </div>
+      </div>
+
+      <!-- Live Hardware Telemetry Feed -->
+      <div class="bg-slate-900 text-slate-200 p-5 rounded-2xl border border-slate-800 shadow-md space-y-3">
+        <div class="flex items-center justify-between text-xs text-slate-400 font-mono">
+          <span class="font-bold uppercase tracking-wider text-slate-300">Live Hardware Telemetry Feed</span>
+          <span id="telemetry-count-badge" class="px-2 py-0.5 rounded bg-slate-800 text-slate-300 num">0 logs</span>
+        </div>
+        <div id="telemetry-feed" class="space-y-2 font-mono text-xs max-h-72 overflow-y-auto pr-1">
+          <div class="text-slate-500 py-4 text-center">Awaiting telemetry logs...</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: FLEET -->
+  <section id="tab-fleet" role="tabpanel" aria-labelledby="tab-btn-fleet" class="tab-panel hidden space-y-5">
+    <div class="card p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="section-title flex items-center gap-1.5">
+          {% include "transit/_icons.html" with name="route" cls="w-4 h-4 text-indigo-600" %}
+          <span>Fleet Map</span>
+        </h2>
+        <div class="flex items-center gap-3 text-[11px] text-slate-600">
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>On Time</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>Delayed</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>Breakdown</span>
+        </div>
+      </div>
+      <div id="fleet-map" class="w-full bg-slate-100" style="height:360px;border-radius:16px;overflow:hidden;z-index:0"></div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <!-- Bus Table / Cards (7 cols) -->
+      <div class="lg:col-span-7 card p-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="section-title flex items-center gap-1.5">
+            {% include "transit/_icons.html" with name="bus" cls="w-4 h-4 text-indigo-600" %}
+            <span>Fleet Status &amp; Load Injection</span>
+          </h2>
+          <span class="text-[11px] text-slate-500">Surge / Breakdown</span>
+        </div>
+        <div id="buses-container" class="overflow-x-auto">
+          <div class="h-32 skeleton rounded-xl"></div>
+        </div>
+      </div>
+
+      <!-- Routes & Fleet Allocation (5 cols) -->
+      <div class="lg:col-span-5 space-y-5">
+        <div class="card p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="section-title flex items-center gap-1.5" data-help="traffic_factor">
+              {% include "transit/_icons.html" with name="route" cls="w-4 h-4 text-indigo-600" %}
+              <span>Route Traffic &amp; Bunching</span>
+            </h2>
+            <span class="text-[11px] text-slate-500">1.0x–2.5x</span>
+          </div>
+          <div id="routes-container" class="space-y-3.5">
+            <div class="h-24 skeleton rounded-xl"></div>
+          </div>
+        </div>
+
+        <div class="card p-5 space-y-3">
+          <h2 class="section-title flex items-center gap-1.5" data-help="rebalance">
+            {% include "transit/_icons.html" with name="users" cls="w-4 h-4 text-indigo-600" %}
+            <span>Fleet Allocation Demand</span>
+          </h2>
+          <div id="allocation-container" class="space-y-2.5 text-xs">
+            <div class="h-20 skeleton rounded-xl"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: AI -->
+  <section id="tab-ai" role="tabpanel" aria-labelledby="tab-btn-ai" class="tab-panel hidden space-y-5">
+    <!-- AI Cycle + Stats + Decision Log -->
+    <div class="card p-5 space-y-4" data-tour="control-ai">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 class="section-title flex items-center gap-1.5" data-help="ai_mode">
+          {% include "transit/_icons.html" with name="chip" cls="w-4 h-4 text-indigo-600" %}
+          <span>MetroPulse AI Decision Log</span>
+        </h2>
+        <div id="ai-cycle-strip" class="flex flex-wrap items-center gap-1 text-[10px] font-bold">
+          <span class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-700" data-step="0">1. Collect</span>
+          <span class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-700" data-step="1">2. Analyse</span>
+          <span class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-700" data-step="2">3. Decide</span>
+          <span class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-700" data-step="3">4. Execute</span>
+          <span class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-700" data-step="4">5. Evaluate</span>
+        </div>
+      </div>
+
+      <div id="ai-stats-row" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center"></div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div id="ai-decision-filters" class="flex flex-wrap items-center gap-1.5">
+          <button data-filter="ALL" class="ai-dec-filter-btn px-2.5 py-1 text-xs font-bold rounded-lg bg-slate-900 text-white">All</button>
+          <button data-filter="PROPOSED" class="ai-dec-filter-btn px-2.5 py-1 text-xs font-bold rounded-lg bg-white border border-slate-200 text-slate-700">Proposed</button>
+          <button data-filter="APPLIED" class="ai-dec-filter-btn px-2.5 py-1 text-xs font-bold rounded-lg bg-white border border-slate-200 text-slate-700">Applied</button>
+          <button data-filter="IMPROVED" class="ai-dec-filter-btn px-2.5 py-1 text-xs font-bold rounded-lg bg-white border border-slate-200 text-slate-700">Improved</button>
+        </div>
+        <div id="congestion-chips" class="flex flex-wrap items-center gap-1.5 text-[11px]"></div>
+      </div>
+
+      <div id="ai-decisions-container" class="overflow-x-auto max-h-80 overflow-y-auto">
+        <div class="text-xs text-slate-400 py-4 text-center">No decisions yet</div>
+      </div>
+    </div>
+
+    <!-- Incidents & Learning -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <div class="card p-5 space-y-3" data-tour="control-incidents">
+        <div class="flex items-center justify-between">
+          <h2 class="section-title flex items-center gap-1.5" data-help="incident_sev">
+            {% include "transit/_icons.html" with name="alert" cls="w-4 h-4 text-amber-600" %}
+            <span>Incidents</span>
+          </h2>
+          <span class="badge warn">SIMULATED FAULT</span>
+        </div>
+        <div id="incidents-container" class="space-y-2 max-h-64 overflow-y-auto pr-1">
+          <div class="text-xs text-slate-400 py-4 text-center">No open incidents</div>
+        </div>
+      </div>
+
+      <div class="card p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="section-title flex items-center gap-1.5" data-help="learning">
+            <span>Self-Learning MAE</span>
+          </h2>
+          <span id="learning-imp-badge"></span>
+        </div>
+        <div id="learning-chart" class="w-full h-28 bg-white/60 rounded-xl border border-slate-200/80 p-1.5"></div>
+        <div id="learning-stats" class="grid grid-cols-2 gap-2 text-xs"></div>
+        <div id="learning-by-kind" class="text-[11px] space-y-1"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: SAFETY -->
+  <section id="tab-safety" role="tabpanel" aria-labelledby="tab-btn-safety" class="tab-panel hidden space-y-5">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <div class="card p-5 space-y-3" data-tour="control-safety">
+        <div class="flex items-center justify-between">
+          <h2 class="section-title text-rose-700 flex items-center gap-1.5" data-help="sos_severity">
+            {% include "transit/_icons.html" with name="alert" cls="w-4 h-4 text-rose-600" %}
+            <span>Emergency SOS Dispatch</span>
+          </h2>
+          <button id="resolve-all-sos-btn" class="text-xs font-bold text-rose-600 hover:text-rose-800 underline active:scale-95">
+            Resolve All
+          </button>
+        </div>
+        <div id="alerts-container" class="space-y-2 max-h-96 overflow-y-auto pr-1">
+          <div class="text-xs text-slate-400 py-3 text-center">No open emergency alerts</div>
+        </div>
+      </div>
+
+      <div class="card p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="section-title flex items-center gap-1.5">
+            {% include "transit/_icons.html" with name="stop" cls="w-4 h-4 text-indigo-600" %}
+            <span>Stop Kiosks Network</span>
+          </h2>
+          <span class="text-[11px] text-slate-500">Hardware On/Off</span>
+        </div>
+        <div id="stops-container" class="space-y-2 max-h-96 overflow-y-auto pr-1">
+          <div class="h-10 skeleton rounded-xl"></div>
+          <div class="h-10 skeleton rounded-xl"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 5: DEVICES & KPIS -->
+  <section id="tab-devices" role="tabpanel" aria-labelledby="tab-btn-devices" class="tab-panel hidden space-y-5">
+    <div class="card p-5 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="section-title flex items-center gap-1.5" data-help="kpi">
+          <span>Network KPIs &amp; Benchmark</span>
+        </h2>
+        <button id="benchmark-btn" class="btn ghost text-xs text-indigo-700 border-indigo-200 bg-indigo-50" data-help="benchmark">
+          Run 100-tick benchmark
+        </button>
+      </div>
+      <div id="kpi-chart" class="w-full h-36 bg-white/60 rounded-xl border border-slate-200/80 p-2"></div>
+      <div id="kpi-compare" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+    </div>
+
+    <div class="card p-5 space-y-4" data-tour="control-devices">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 class="section-title flex items-center gap-1.5" data-help="iot_device">
+          {% include "transit/_icons.html" with name="signal" cls="w-4 h-4 text-indigo-600" %}
+          <span>IoT Device Health</span>
+        </h2>
+        <div id="device-filters" class="flex flex-wrap items-center gap-1.5">
+          <button data-kind="ALL" class="dev-filter-btn px-2.5 py-1 text-xs font-bold rounded-lg bg-slate-900 text-white">All</button>
+          <button data-kind="GPS" class="dev-filter-btn px-2.5 py-1 text-xs font-bold rounded-lg bg-white border border-slate-200 text-slate-700">GPS</button>
+          <button data-kind="COUNTER" class="dev-filter-btn px-2.5 py-1 text-xs font-bold rounded-lg bg-white border border-slate-200 text-slate-700">Counter</button>
+          <button data-kind="KIOSK" class="dev-filter-btn px-2.5 py-1 text-xs font-bold rounded-lg bg-white border border-slate-200 text-slate-700">Kiosk</button>
+          <button data-kind="SIGNAL" class="dev-filter-btn px-2.5 py-1 text-xs font-bold rounded-lg bg-white border border-slate-200 text-slate-700">Signal</button>
+        </div>
+      </div>
+      <div id="devices-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 max-h-96 overflow-y-auto pr-1"></div>
+    </div>
+  </section>
+</div>
+
+<script>
+  const GUIDE_PAGE = 'control';
+  const GUIDE_STEPS = [
+    { target: '[data-tour="control-tabs"]',      title: 'Five control tabs', text: 'Switch between Overview, Fleet, AI, Safety and Devices & KPIs. Arrow keys work too.' },
+    { target: '[data-tour="control-controls"]',  title: 'Simulation & AI Mode', text: 'Pause or fast-forward ticks, toggle Auto traffic, and switch AI between OFF, ADVISE and AUTO.' },
+    { target: '[data-tour="control-stats"]',     title: 'Network pulse', text: 'Seven live stats with mini sparklines showing the last 20 polls.' },
+    { target: '[data-tour="control-ai"]',        title: 'AI decision log', text: 'Every 5 ticks MetroPulse AI runs Collect → Analyse → Decide → Execute → Evaluate. Click Why? on any row.' },
+    { target: '[data-tour="control-incidents"]', title: 'Simulated incidents', text: 'Speed drops, stalls and breakdowns appear here with severity and passenger impact.' },
+    { target: '[data-tour="control-safety"]',    title: 'Emergency SOS dispatch', text: 'Sorted by priority. Shows the auto-assigned bus and ETA.' },
+    { target: '[data-tour="control-devices"]',   title: 'IoT devices & KPIs', text: 'Inspect all simulated GPS, counter, kiosk and signal sensors.' },
+  ];
+</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/transit/js/simulator.js"></script>
+{% endblock %}
